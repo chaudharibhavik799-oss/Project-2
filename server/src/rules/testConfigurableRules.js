@@ -107,6 +107,6 @@ const customResult = evaluateTelemetry(
 
 assert.equal(customResult.triggeredCount, 0);
 assert.equal(customResult.totalRules, 1);
-console.log("PASS: Custom threshold configuration is respected");
+console.log("PASS:Custom threshold configuration is respected");
 
 console.log("All configurable rule tests passed!");
