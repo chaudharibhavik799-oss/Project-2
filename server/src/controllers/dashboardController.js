@@ -1,0 +1,91 @@
+
+const Device = require("../models/Device");
+const Telemetry = require("../models/Telemetry");
+
+// Generate device summary and latest sensor readings
+const getDashboardSummary = async (req, res) => {
+    try {
+        const [
+            totalDevices,
+            onlineDevices,
+            offlineDevices,
+            devices
+        ] = await Promise.all([
+            Device.countDocuments(),
+
+            Device.countDocuments({
+                status: "online"
+            }),
+
+            Device.countDocuments({
+                status: "offline"
+            }),
+
+            Device.find().lean()
+        ]);
+
+        const latestTelemetry = await Telemetry.aggregate([
+            {
+                $sort: {
+                    timestamp: -1
+                }
+            },
+            {
+                $group: {
+                    _id: "$deviceId",
+                    temperature: {
+                        $first: "$temperature"
+                    },
+                    humidity: {
+                        $first: "$humidity"
+                    },
+                    pressure: {
+                        $first: "$pressure"
+                    },
+                    timestamp: {
+                        $first: "$timestamp"
+                    }
+                }
+            }
+        ]);
+
+        const telemetryMap = new Map(
+            latestTelemetry.map((record) => [
+                record._id,
+                record
+            ])
+        );
+
+        const deviceSummary = devices.map((device) => ({
+            deviceId: device.deviceId,
+            deviceName: device.deviceName,
+            location: device.location,
+            status: device.status,
+            latestTelemetry:
+                telemetryMap.get(device.deviceId) || null
+        }));
+
+        res.status(200).json({
+            success: true,
+            message: "Dashboard summary retrieved successfully",
+            data: {
+                deviceStatistics: {
+                    totalDevices,
+                    onlineDevices,
+                    offlineDevices
+                },
+                devices: deviceSummary
+            }
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Unable to retrieve dashboard summary",
+            error: error.message
+        });
+    }
+};
+
+module.exports = {
+    getDashboardSummary
+};
