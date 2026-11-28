@@ -4,6 +4,7 @@ const cors = require("cors");
 const telemetryRoutes = require("./routes/telemetryRoutes");
 const alertRoutes = require("./routes/alertRoutes");
 const ruleRoutes = require("./routes/ruleRoutes");
+const analyticsRoutes = require("./routes/analyticsRoutes");
 
 const app = express();
 
@@ -38,6 +39,7 @@ app.use("/api/devices", deviceRoutes);
 app.use("/api/telemetry", telemetryRoutes);
 app.use("/api/alerts", alertRoutes);
 app.use("/api/rules", ruleRoutes);
+app.use("/api/analytics", analyticsRoutes);
 // Handle unknown routes
 app.use((req, res) => {
     res.status(404).json({
