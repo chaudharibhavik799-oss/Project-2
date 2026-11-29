@@ -69,6 +69,9 @@ const getDashboardSummary = async (req, res) => {
             success: true,
             message: "Dashboard summary retrieved successfully",
             data: {
+                generatedAt: new Date(),
+                summary: "Device dashboard overview",
+                lastUpdated: new Date().toISOString(),
                 deviceStatistics: {
                     totalDevices,
                     onlineDevices,
