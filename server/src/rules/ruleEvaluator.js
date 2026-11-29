@@ -1,7 +1,7 @@
 
 const { validateRule, loadRules } = require("./ruleEngine");
 
-// Compare an actual sensor value with a configured threshold.
+// Compare sensor values with configured thresholds.
 function compareValues(actualValue, operator, threshold) {
     switch (operator) {
         case ">":
@@ -39,12 +39,12 @@ function evaluateRule(reading, rule) {
 
     validateRule(rule);
 
-    // Ignore disabled rules.
     if (!rule.enabled) {
         return {
             ruleId: rule.id,
             ruleName: rule.name,
             deviceId: reading.deviceId,
+            severity: rule.severity,
             triggered: false,
             reason: "Rule is disabled"
         };
@@ -80,7 +80,7 @@ function evaluateRule(reading, rule) {
     };
 }
 
-// Evaluate all configured rules against one telemetry reading.
+// Evaluate all rules and classify triggered results by severity.
 function evaluateTelemetry(reading, rules = loadRules()) {
     if (
         !reading ||
@@ -94,21 +94,46 @@ function evaluateTelemetry(reading, rules = loadRules()) {
         throw new Error("Rules must be an array");
     }
 
+    // Evaluate every configured rule.
     const results = rules.map((rule) => {
         return evaluateRule(reading, rule);
     });
 
+    // Keep only triggered rules.
     const triggeredRules = results.filter((result) => {
         return result.triggered === true;
     });
 
+    // Separate warning and critical rules.
+    const warningRules = triggeredRules.filter((result) => {
+        return result.severity === "warning";
+    });
+
+    const criticalRules = triggeredRules.filter((result) => {
+        return result.severity === "critical";
+    });
+
+    // Return evaluation and severity information.
     return {
         deviceId: reading.deviceId,
         timestamp: reading.timestamp,
+
         totalRules: results.length,
+
         triggeredCount: triggeredRules.length,
+
+        severitySummary: {
+            warning: warningRules.length,
+            critical: criticalRules.length
+        },
+
         results: results,
-        triggeredRules: triggeredRules
+
+        triggeredRules: triggeredRules,
+
+        warningRules: warningRules,
+
+        criticalRules: criticalRules
     };
 }
 
