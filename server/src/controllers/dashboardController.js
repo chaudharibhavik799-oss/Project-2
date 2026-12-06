@@ -65,6 +65,13 @@ const getDashboardSummary = async (req, res) => {
                 telemetryMap.get(device.deviceId) || null
         }));
 
+        const devicesWithTelemetry = deviceSummary.filter(
+           (device) => device.latestTelemetry !== null
+        ).length;
+
+        const devicesWithoutTelemetry =
+        deviceSummary.length - devicesWithTelemetry;
+
         res.status(200).json({
             success: true,
             message: "Dashboard summary retrieved successfully",
@@ -73,9 +80,11 @@ const getDashboardSummary = async (req, res) => {
                 summary: "Device dashboard overview",
                 lastUpdated: new Date().toISOString(),
                 deviceStatistics: {
-                    totalDevices,
-                    onlineDevices,
-                    offlineDevices
+                   totalDevices,
+                   onlineDevices,
+                   offlineDevices,
+                   devicesWithTelemetry,
+                   devicesWithoutTelemetry
                 },
                 devices: deviceSummary
             }
