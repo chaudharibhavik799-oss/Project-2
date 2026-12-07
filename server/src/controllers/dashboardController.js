@@ -9,6 +9,7 @@ const getDashboardSummary = async (req, res) => {
             totalDevices,
             onlineDevices,
             offlineDevices,
+            totalTelemetryRecords,
             devices
         ] = await Promise.all([
             Device.countDocuments(),
@@ -16,6 +17,7 @@ const getDashboardSummary = async (req, res) => {
             Device.countDocuments({
                 status: "online"
             }),
+            Telemetry.countDocuments(),
 
             Device.countDocuments({
                 status: "offline"
@@ -84,7 +86,8 @@ const getDashboardSummary = async (req, res) => {
                    onlineDevices,
                    offlineDevices,
                    devicesWithTelemetry,
-                   devicesWithoutTelemetry
+                   devicesWithoutTelemetry,
+                     totalTelemetryRecords
                 },
                 devices: deviceSummary
             }
