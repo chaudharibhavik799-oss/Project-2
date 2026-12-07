@@ -67,6 +67,24 @@ const getDashboardSummary = async (req, res) => {
                 telemetryMap.get(device.deviceId) || null
         }));
 
+        const locationBreakdown = await Device.aggregate([
+        {
+            $group: {
+              _id: {
+                  $ifNull: ["$location", "Unknown"]
+                },
+               deviceCount: {
+                  $sum: 1
+               }
+           }
+       },
+        {
+            $sort: {
+               deviceCount: -1
+         }
+       }
+]);
+
         const devicesWithTelemetry = deviceSummary.filter(
            (device) => device.latestTelemetry !== null
         ).length;
@@ -89,6 +107,7 @@ const getDashboardSummary = async (req, res) => {
                    devicesWithoutTelemetry,
                      totalTelemetryRecords
                 },
+                locationBreakdown,
                 devices: deviceSummary
             }
         });
