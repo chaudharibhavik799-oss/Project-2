@@ -17,15 +17,17 @@ const getDashboardSummary = async (req, res) => {
             Device.countDocuments({
                 status: "online"
             }),
-            Telemetry.countDocuments(),
 
             Device.countDocuments({
                 status: "offline"
             }),
 
+            Telemetry.countDocuments(),
+
             Device.find().lean()
         ]);
 
+        // Get latest telemetry readings for each device
         const latestTelemetry = await Telemetry.aggregate([
             {
                 $sort: {
@@ -58,40 +60,54 @@ const getDashboardSummary = async (req, res) => {
             ])
         );
 
-        const deviceSummary = devices.map((device) => ({
-            deviceId: device.deviceId,
-            deviceName: device.deviceName,
-            location: device.location,
-            status: device.status,
-            latestTelemetry:
-                telemetryMap.get(device.deviceId) || null
-        }));
+        // Filter devices by requested status
+        const requestedStatus = req.query.status;
 
+        const deviceSummary = devices
+            .filter((device) => {
+                if (!requestedStatus) {
+                    return true;
+                }
+
+                return device.status === requestedStatus;
+            })
+            .map((device) => ({
+                deviceId: device.deviceId,
+                deviceName: device.deviceName,
+                location: device.location,
+                status: device.status,
+                latestTelemetry:
+                    telemetryMap.get(device.deviceId) || null
+            }));
+
+        // Group devices according to location
         const locationBreakdown = await Device.aggregate([
-        {
-            $group: {
-              _id: {
-                  $ifNull: ["$location", "Unknown"]
-                },
-               deviceCount: {
-                  $sum: 1
-               }
-           }
-       },
-        {
-            $sort: {
-               deviceCount: -1
-         }
-       }
-]);
+            {
+                $group: {
+                    _id: {
+                        $ifNull: ["$location", "Unknown"]
+                    },
+                    deviceCount: {
+                        $sum: 1
+                    }
+                }
+            },
+            {
+                $sort: {
+                    deviceCount: -1
+                }
+            }
+        ]);
 
-        const devicesWithTelemetry = deviceSummary.filter(
-           (device) => device.latestTelemetry !== null
+        // Calculate telemetry availability
+        const devicesWithTelemetry = devices.filter(
+            (device) => telemetryMap.has(device.deviceId)
         ).length;
 
         const devicesWithoutTelemetry =
-        deviceSummary.length - devicesWithTelemetry;
+            totalDevices - devicesWithTelemetry;
 
+        // Send dashboard response
         res.status(200).json({
             success: true,
             message: "Dashboard summary retrieved successfully",
@@ -99,18 +115,21 @@ const getDashboardSummary = async (req, res) => {
                 generatedAt: new Date(),
                 summary: "Device dashboard overview",
                 lastUpdated: new Date().toISOString(),
+
                 deviceStatistics: {
-                   totalDevices,
-                   onlineDevices,
-                   offlineDevices,
-                   devicesWithTelemetry,
-                   devicesWithoutTelemetry,
-                     totalTelemetryRecords
+                    totalDevices,
+                    onlineDevices,
+                    offlineDevices,
+                    devicesWithTelemetry,
+                    devicesWithoutTelemetry,
+                    totalTelemetryRecords
                 },
+
                 locationBreakdown,
                 devices: deviceSummary
             }
         });
+
     } catch (error) {
         res.status(500).json({
             success: false,
