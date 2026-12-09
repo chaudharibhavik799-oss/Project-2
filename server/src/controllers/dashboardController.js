@@ -2,9 +2,9 @@
 const Device = require("../models/Device");
 const Telemetry = require("../models/Telemetry");
 
-// Generate device summary and latest sensor readings
 const getDashboardSummary = async (req, res) => {
     try {
+        // Get device statistics and telemetry count
         const [
             totalDevices,
             onlineDevices,
@@ -13,21 +13,13 @@ const getDashboardSummary = async (req, res) => {
             devices
         ] = await Promise.all([
             Device.countDocuments(),
-
-            Device.countDocuments({
-                status: "online"
-            }),
-
-            Device.countDocuments({
-                status: "offline"
-            }),
-
+            Device.countDocuments({ status: "online" }),
+            Device.countDocuments({ status: "offline" }),
             Telemetry.countDocuments(),
-
             Device.find().lean()
         ]);
 
-        // Get latest telemetry readings for each device
+        // Get latest telemetry for each device
         const latestTelemetry = await Telemetry.aggregate([
             {
                 $sort: {
@@ -37,39 +29,66 @@ const getDashboardSummary = async (req, res) => {
             {
                 $group: {
                     _id: "$deviceId",
-                    temperature: {
-                        $first: "$temperature"
-                    },
-                    humidity: {
-                        $first: "$humidity"
-                    },
-                    pressure: {
-                        $first: "$pressure"
-                    },
-                    timestamp: {
-                        $first: "$timestamp"
-                    }
+                    temperature: { $first: "$temperature" },
+                    humidity: { $first: "$humidity" },
+                    pressure: { $first: "$pressure" },
+                    timestamp: { $first: "$timestamp" }
                 }
             }
         ]);
 
+        // Create telemetry lookup map
         const telemetryMap = new Map(
-            latestTelemetry.map((record) => [
-                record._id,
-                record
-            ])
+            latestTelemetry.map((item) => [item._id, item])
         );
 
-        // Filter devices by requested status
+        // Calculate devices with and without telemetry
+        const devicesWithTelemetry = devices.filter(
+            (device) => telemetryMap.has(device.deviceId)
+        ).length;
+
+        const devicesWithoutTelemetry =
+            totalDevices - devicesWithTelemetry;
+
+        // Location-wise device breakdown
+        const locationBreakdown = await Device.aggregate([
+            {
+                $group: {
+                    _id: {
+                        $ifNull: ["$location", "Unknown"]
+                    },
+                    deviceCount: { $sum: 1 }
+                }
+            },
+            {
+                $sort: {
+                    deviceCount: -1
+                }
+            }
+        ]);
+
+        // Apply status and search filters
         const requestedStatus = req.query.status;
+        const searchQuery = req.query.search?.trim().toLowerCase();
 
         const deviceSummary = devices
             .filter((device) => {
-                if (!requestedStatus) {
-                    return true;
-                }
+                const matchesStatus =
+                    !requestedStatus ||
+                    device.status === requestedStatus;
 
-                return device.status === requestedStatus;
+                const deviceId =
+                    (device.deviceId || "").toLowerCase();
+
+                const deviceName =
+                    (device.deviceName || "").toLowerCase();
+
+                const matchesSearch =
+                    !searchQuery ||
+                    deviceId.includes(searchQuery) ||
+                    deviceName.includes(searchQuery);
+
+                return matchesStatus && matchesSearch;
             })
             .map((device) => ({
                 deviceId: device.deviceId,
@@ -80,33 +99,6 @@ const getDashboardSummary = async (req, res) => {
                     telemetryMap.get(device.deviceId) || null
             }));
 
-        // Group devices according to location
-        const locationBreakdown = await Device.aggregate([
-            {
-                $group: {
-                    _id: {
-                        $ifNull: ["$location", "Unknown"]
-                    },
-                    deviceCount: {
-                        $sum: 1
-                    }
-                }
-            },
-            {
-                $sort: {
-                    deviceCount: -1
-                }
-            }
-        ]);
-
-        // Calculate telemetry availability
-        const devicesWithTelemetry = devices.filter(
-            (device) => telemetryMap.has(device.deviceId)
-        ).length;
-
-        const devicesWithoutTelemetry =
-            totalDevices - devicesWithTelemetry;
-
         // Send dashboard response
         res.status(200).json({
             success: true,
@@ -115,7 +107,6 @@ const getDashboardSummary = async (req, res) => {
                 generatedAt: new Date(),
                 summary: "Device dashboard overview",
                 lastUpdated: new Date().toISOString(),
-
                 deviceStatistics: {
                     totalDevices,
                     onlineDevices,
@@ -124,16 +115,17 @@ const getDashboardSummary = async (req, res) => {
                     devicesWithoutTelemetry,
                     totalTelemetryRecords
                 },
-
                 locationBreakdown,
                 devices: deviceSummary
             }
         });
 
     } catch (error) {
+        console.error("Dashboard summary error:", error);
+
         res.status(500).json({
             success: false,
-            message: "Unable to retrieve dashboard summary",
+            message: "Failed to retrieve dashboard summary",
             error: error.message
         });
     }
