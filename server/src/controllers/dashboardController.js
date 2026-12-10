@@ -21,11 +21,7 @@ const getDashboardSummary = async (req, res) => {
 
         // Get latest telemetry for each device
         const latestTelemetry = await Telemetry.aggregate([
-            {
-                $sort: {
-                    timestamp: -1
-                }
-            },
+            { $sort: { timestamp: -1 } },
             {
                 $group: {
                     _id: "$deviceId",
@@ -42,7 +38,7 @@ const getDashboardSummary = async (req, res) => {
             latestTelemetry.map((item) => [item._id, item])
         );
 
-        // Calculate devices with and without telemetry
+        // Calculate telemetry availability
         const devicesWithTelemetry = devices.filter(
             (device) => telemetryMap.has(device.deviceId)
         ).length;
@@ -54,17 +50,11 @@ const getDashboardSummary = async (req, res) => {
         const locationBreakdown = await Device.aggregate([
             {
                 $group: {
-                    _id: {
-                        $ifNull: ["$location", "Unknown"]
-                    },
+                    _id: { $ifNull: ["$location", "Unknown"] },
                     deviceCount: { $sum: 1 }
                 }
             },
-            {
-                $sort: {
-                    deviceCount: -1
-                }
-            }
+            { $sort: { deviceCount: -1 } }
         ]);
 
         // Apply status and search filters
@@ -99,6 +89,21 @@ const getDashboardSummary = async (req, res) => {
                     telemetryMap.get(device.deviceId) || null
             }));
 
+        // Pagination
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(
+            100,
+            Math.max(1, parseInt(req.query.limit, 10) || 5)
+        );
+
+        const totalMatchingDevices = deviceSummary.length;
+        const totalPages = Math.ceil(totalMatchingDevices / limit);
+
+        const paginatedDevices = deviceSummary.slice(
+            (page - 1) * limit,
+            page * limit
+        );
+
         // Send dashboard response
         res.status(200).json({
             success: true,
@@ -107,6 +112,7 @@ const getDashboardSummary = async (req, res) => {
                 generatedAt: new Date(),
                 summary: "Device dashboard overview",
                 lastUpdated: new Date().toISOString(),
+
                 deviceStatistics: {
                     totalDevices,
                     onlineDevices,
@@ -115,8 +121,19 @@ const getDashboardSummary = async (req, res) => {
                     devicesWithoutTelemetry,
                     totalTelemetryRecords
                 },
+
                 locationBreakdown,
-                devices: deviceSummary
+
+                pagination: {
+                    currentPage: page,
+                    limit,
+                    totalMatchingDevices,
+                    totalPages,
+                    hasNextPage: page < totalPages,
+                    hasPreviousPage: page > 1
+                },
+
+                devices: paginatedDevices
             }
         });
 
