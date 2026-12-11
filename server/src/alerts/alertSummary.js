@@ -16,7 +16,7 @@ function summarizeAlerts(alerts) {
             throw new Error("Invalid alert object");
         }
 
-        if (!alert.deviceId || typeof alert.deviceId !== "string") {
+        if (typeof alert.deviceId !== "string" || !alert.deviceId.trim()) {
             throw new Error("Alert must have a valid device ID");
         }
 
