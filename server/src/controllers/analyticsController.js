@@ -1,5 +1,6 @@
 
 const Alert = require("../models/Alert");
+const Telemetry = require("../models/Telemetry");
 
 // Generate alert analytics for the dashboard
 const getAlertAnalytics = async (req, res) => {
@@ -99,6 +100,61 @@ const getAlertAnalytics = async (req, res) => {
     }
 };
 
+// Generate telemetry analytics for the dashboard
+const getTelemetryAnalytics = async (req, res) => {
+    try {
+        const analytics = await Telemetry.aggregate([
+            {
+                $group: {
+                    _id: null,
+
+                    totalRecords: { $sum: 1 },
+
+                    averageTemperature: { $avg: "$temperature" },
+                    minimumTemperature: { $min: "$temperature" },
+                    maximumTemperature: { $max: "$temperature" },
+
+                    averageHumidity: { $avg: "$humidity" },
+                    minimumHumidity: { $min: "$humidity" },
+                    maximumHumidity: { $max: "$humidity" },
+
+                    averagePressure: { $avg: "$pressure" },
+                    minimumPressure: { $min: "$pressure" },
+                    maximumPressure: { $max: "$pressure" }
+                }
+            }
+        ]);
+
+        const result = analytics[0] || {
+            totalRecords: 0,
+            averageTemperature: null,
+            minimumTemperature: null,
+            maximumTemperature: null,
+            averageHumidity: null,
+            minimumHumidity: null,
+            maximumHumidity: null,
+            averagePressure: null,
+            minimumPressure: null,
+            maximumPressure: null
+        };
+
+        delete result._id;
+
+        res.status(200).json({
+            success: true,
+            message: "Telemetry analytics retrieved successfully",
+            data: result
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Unable to retrieve telemetry analytics",
+            error: error.message
+        });
+    }
+};
+
 module.exports = {
-    getAlertAnalytics
+    getAlertAnalytics,
+    getTelemetryAnalytics
 };
